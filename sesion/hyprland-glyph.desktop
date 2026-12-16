@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Hyprland (Glyph)
+Comment=Hyprland con el rice Glyph, sin Noctalia
+Exec=@HOME@/mi-glyph/sesion/iniciar
+Type=Application
+DesktopNames=Hyprland
+Keywords=tiling;wayland;compositor;

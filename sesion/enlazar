@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# enlazar: arma ~/.config-glyph, la carpeta de configuración que usa SOLO la sesión «Hyprland (Glyph)».
+#  - Lo de Glyph (hypr, kitty, fish, gtk.css, starship…): enlaces al repo ~/.local/share/glyph.
+#  - Todo lo demás de ~/.config: enlaces a tu configuración real (Brave, VS Code, Dolphin… son los mismos).
+# Corre solo al iniciar la sesión. Nunca pisa un archivo real: solo crea o actualiza enlaces.
+set -eu
+GL="$HOME/.local/share/glyph/config"
+T="$GL/quickshell/glyph/term"
+CG="$HOME/.config-glyph"
+C="$HOME/.config"
+mkdir -p "$CG"
+enlace() { if [ -L "$1" ] || [ ! -e "$1" ]; then mkdir -p "$(dirname "$1")"; ln -sfn "$2" "$1"; fi; }
+
+# 1. Lo propio de Glyph, solo para esta sesión
+enlace "$CG/hypr"                               "$GL/hypr"
+enlace "$CG/kitty"                              "$GL/kitty"
+enlace "$CG/qtengine"                           "$GL/qtengine"
+enlace "$CG/fish/config.fish"                   "$GL/fish/config.fish"
+enlace "$CG/fish/functions/fish_greeting.fish"  "$GL/fish/functions/fish_greeting.fish"
+enlace "$CG/starship.toml"                      "$T/starship.toml"
+enlace "$CG/btop"                               "$T/btop"
+enlace "$CG/gtk-3.0/gtk.css"                    "$T/gtk-3.0/gtk.css"
+enlace "$CG/gtk-4.0/gtk.css"                    "$T/gtk-4.0/gtk.css"
+if [ -e "$C/gtk-3.0/bookmarks" ]; then enlace "$CG/gtk-3.0/bookmarks" "$C/gtk-3.0/bookmarks"; fi
+enlace "$CG/fastfetch"                          "$C/fastfetch"
+enlace "$CG/cava"                               "$C/cava"
+enlace "$CG/qtengine.colors"                    "$C/qtengine.colors"
+
+# 2. Glyph busca estas rutas SIEMPRE en ~/.config (están fijas en su código). Tu sesión normal no las usa.
+# mi-glyph: Glyph con tus cambios (bar con rendimiento, batería grande, barra de música) vive en ~/mi-glyph/glyph-qs;
+# si esa carpeta no está, se usa el original del repo
+if [ -f "$HOME/mi-glyph/glyph-qs/shell.qml" ]; then
+    enlace "$C/quickshell/glyph"                "$HOME/mi-glyph/glyph-qs"
+else
+    enlace "$C/quickshell/glyph"                "$GL/quickshell/glyph"
+fi
+enlace "$C/quickshell/rice"                     "$GL/quickshell/rice"
+enlace "$C/fastfetch"                           "$T/fastfetch"
+enlace "$C/cava"                                "$T/cava"
+enlace "$C/qtengine.colors"                     "$T/qtengine.colors"
+mkdir -p "$C/demonshot"
+enlace "$C/hypr/user.lua"                       "$HOME/mi-glyph/hypr/user.lua"   # Glyph mira que exista aquí…
+enlace "$GL/hypr/user.lua"                      "$HOME/mi-glyph/hypr/user.lua"   # …y lo carga desde aquí
+
+# 3. Todo lo demás de ~/.config: enlaces a tu configuración real
+PROPIOS=" hypr kitty qtengine fish starship.toml btop gtk-3.0 gtk-4.0 fastfetch cava qtengine.colors dconf glib-2.0 noctalia "
+for e in "$C"/* "$C"/.[!.]*; do
+    [ -e "$e" ] || [ -L "$e" ] || continue
+    n=${e##*/}
+    case "$PROPIOS" in *" $n "*) continue ;; esac
+    [ -e "$CG/$n" ] || [ -L "$CG/$n" ] || ln -s "$e" "$CG/$n"
+done
+
+# 4. Quitar enlaces rotos hacia ~/.config (algo que borraste en tu sesión normal)
+for e in "$CG"/* "$CG"/.[!.]*; do
+    if [ -L "$e" ] && [ ! -e "$e" ]; then case "$(readlink "$e")" in "$C"/*) rm -f "$e" ;; esac; fi
+done
+echo "enlazar: ok $(date '+%F %T')"

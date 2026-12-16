@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Sesión «Hyprland (Glyph)»: Hyprland + Glyph, SIN Noctalia, con tu mismo usuario.
+# La pantalla de login la arranca desde /usr/share/wayland-sessions/hyprland-glyph.desktop.
+D="$(dirname "$(readlink -f "$0")")"
+"$D/enlazar" > "$HOME/.cache/glyph-sesion.log" 2>&1 || echo "enlazar falló (mira arriba)" >> "$HOME/.cache/glyph-sesion.log"
+export XDG_CONFIG_HOME="$HOME/.config-glyph"   # configuración propia de esta sesión
+export GSETTINGS_BACKEND=keyfile               # tema GTK/cursor de Glyph guardados aparte: tu dconf no cambia
+export PATH="$D/bin:$PATH"                     # trash-empty desactivado: no vaciar tu papelera
+exec /usr/bin/start-hyprland

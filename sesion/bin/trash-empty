@@ -1,0 +1,5 @@
+#!/bin/sh
+# Glyph corre "trash-empty 30" al iniciar: borraría para siempre lo que lleva más de 30 días en TU papelera.
+# En la sesión Glyph queda desactivado. Para vaciar la papelera a mano: /usr/bin/trash-empty
+echo "trash-empty está desactivado en la sesión Glyph (usa /usr/bin/trash-empty si de verdad quieres)." >&2
+exit 0

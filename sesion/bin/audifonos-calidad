@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# audifonos-calidad: cambia los audífonos Bluetooth entre AAC y SBC-XQ para que compares
+# de oído cuál suena mejor. Escríbelo en la terminal otra vez para volver al otro.
+card=$(pactl list short cards | awk '/bluez_card/ {print $2; exit}')
+if [ -z "$card" ]; then echo "No hay audífonos Bluetooth conectados."; exit 1; fi
+actual=$(pactl list cards | awk -v c="$card" '$0 ~ "Name: "c {f=1} f && /Active Profile/ {print $3; exit}')
+case "$actual" in
+  a2dp-sink)        nuevo=a2dp-sink-sbc_xq; nombre="SBC-XQ" ;;
+  *)                nuevo=a2dp-sink;        nombre="AAC" ;;
+esac
+pactl set-card-profile "$card" "$nuevo" || exit 1
+echo "Audífonos ahora en: $nombre"
+command -v notify-send >/dev/null && notify-send "Audífonos" "Ahora suenan con $nombre"
+exit 0

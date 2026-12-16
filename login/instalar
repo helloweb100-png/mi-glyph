@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Opcional · pone tu fondo de Glyph, con las barras de música animadas, en la pantalla de login.
+# Solo sirve si tu login es Plasma Login (plasmalogin). Pide sudo. Para quitarlo: ~/mi-glyph/login/deshacer
+set -eu
+D="$(dirname "$(readlink -f "$0")")"
+command -v plasma-login-wallpaper >/dev/null || { echo "No encontré Plasma Login: esto solo sirve para ese login."; exit 1; }
+sudo rm -rf /usr/share/plasma/wallpapers/org.miglyph.barras
+sudo cp -rT "$D/org.miglyph.barras" /usr/share/plasma/wallpapers/org.miglyph.barras
+sudo chmod -R a+rX /usr/share/plasma/wallpapers/org.miglyph.barras
+# carpeta tuya que el login puede leer: Glyph copia ahí tu fondo y su color cada vez que lo cambias
+sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 755 /usr/local/share/mi-glyph-login
+if [ ! -e /etc/plasmalogin.conf ]; then
+    printf '[Greeter]\nWallpaperPluginId=org.miglyph.barras\n' | sudo tee /etc/plasmalogin.conf >/dev/null
+elif ! grep -q 'org.miglyph.barras' /etc/plasmalogin.conf; then
+    echo "Ya tienes /etc/plasmalogin.conf. Agrega tú esto en la sección [Greeter]:  WallpaperPluginId=org.miglyph.barras"
+fi
+"$D/actualizar" || true
+echo "Listo: lo verás la próxima vez que cierres sesión."

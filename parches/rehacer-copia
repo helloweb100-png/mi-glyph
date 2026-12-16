@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# rehacer-copia: después de actualizar Glyph (cd ~/.local/share/glyph && git pull), vuelve a armar tu copia
+# ~/mi-glyph/glyph-qs = Glyph nuevo + tus cambios (parches/glyph-qs.diff). Si algún cambio ya no encaja, no toca nada.
+# La copia anterior queda en ~/respaldos-rice.
+set -eu
+D="$(dirname "$(readlink -f "$0")")"
+ORIG="$HOME/.local/share/glyph/config/quickshell/glyph"
+NUEVA="$HOME/mi-glyph/.glyph-qs-nueva"
+rm -rf "$NUEVA"; mkdir -p "$NUEVA"
+cp -a "$ORIG/." "$NUEVA/"
+if ! patch -d "$NUEVA" -p1 --dry-run -s < "$D/glyph-qs.diff"; then
+    echo "Tus cambios ya no encajan con este Glyph. No toqué nada."; rm -rf "$NUEVA"; exit 1
+fi
+patch -d "$NUEVA" -p1 -s < "$D/glyph-qs.diff"
+mkdir -p "$HOME/respaldos-rice"
+mv "$HOME/mi-glyph/glyph-qs" "$HOME/respaldos-rice/glyph-qs-$(date +%Y%m%d-%H%M%S)"
+mv "$NUEVA" "$HOME/mi-glyph/glyph-qs"
+echo "Listo. Reinicia Glyph con Ctrl+Super+Alt+R (o cierra y abre sesión)."

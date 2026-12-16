@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# mi-glyph · copias de un fondo de VIDEO para Glyph (las piden el selector Super + Shift + W y Super + Alt + W):
+#   <cache>/<nombre>.jpg          un cuadro del video: miniatura, paleta de colores, vidrio, bloqueo y login
+#   <cache>/<nombre>.ligero.mp4   el video al tamaño de la pantalla y sin sonido: mucho más liviano que un 4K
+# Uso: copia-video <video> <carpeta-cache> [1920x1080^]
+set -u
+v=$1 c=$2 res=${3:-1920x1080^}
+b=$(basename "$v")
+geo=${res%^}; w=${geo%x*}; h=${geo#*x}
+mkdir -p "$c"
+cuadro() { ffmpeg -nostdin -v error -ss "$1" -i "$v" -frames:v 1 -f image2pipe -c:v png - 2>/dev/null | magick png:- -resize "$res" -quality 90 "$c/.$b.jpg" 2>/dev/null; }
+cuadro 1 || cuadro 0 || exit 1
+mv -f "$c/.$b.jpg" "$c/$b.jpg"
+# el video liviano, en segundo plano (la primera vez tarda un poco; mientras, Glyph usa el original)
+if [ ! "$c/$b.ligero.mp4" -nt "$v" ]; then
+    ( nice -n 15 ffmpeg -nostdin -v error -y -i "$v" -an \
+        -vf "scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h" \
+        -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -movflags +faststart -f mp4 "$c/.$b.ligero.tmp" \
+      && mv -f "$c/.$b.ligero.tmp" "$c/$b.ligero.mp4" ) >/dev/null 2>&1 &
+fi

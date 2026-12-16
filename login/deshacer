@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Vuelve el login a como venía (fondo normal de Plasma). Te pide la contraseña (sudo).
+set -eu
+sudo rm -f /etc/plasmalogin.conf
+sudo rm -rf /usr/share/plasma/wallpapers/org.miglyph.barras /usr/local/share/mi-glyph-login
+echo "Listo: el login vuelve al fondo normal la próxima vez que cierres sesión."

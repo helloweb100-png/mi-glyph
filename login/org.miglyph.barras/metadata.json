@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Id": "org.miglyph.barras",
+        "Name": "Mi Glyph: fondo con barras",
+        "Description": "Tu fondo de Glyph con barras de música animadas abajo",
+        "License": "MIT",
+        "Version": "1.0",
+        "Authors": [
+            {
+                "Name": "mi-glyph"
+            }
+        ]
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

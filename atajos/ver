@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Hoja de atajos de la sesión Glyph (Super + F1). Copia adaptada de ~/.local/bin/atajos-ver:
+lee ATAJOS.md de esta misma carpeta y la dibuja en columnas, en blanco, gris y rojo como Glyph.
+Esc, Q o Super+F1 otra vez para cerrar."""
+import os
+import re
+import shutil
+import sys
+import termios
+import tty
+from pathlib import Path
+
+ARCHIVO = Path(__file__).resolve().parent / "ATAJOS.md"
+
+N = "\x1b[0m"
+NEGRITA = "\x1b[1m"
+TENUE = "\x1b[38;2;125;125;125m"
+TEXTO = "\x1b[38;2;232;232;232m"
+TITULO = "\x1b[1;38;2;240;67;75m"
+CHIP_MAS = "\x1b[38;2;240;67;75m"                 # el "+" entre teclas
+ICONOS = {
+    "Apps": chr(0xF135), "Paneles de Glyph": chr(0xF009), "Ventanas": chr(0xF2D0), "Pestañas (grupos)": chr(0xF24D),
+    "Escritorios": chr(0xF108), "Capturas y grabación": chr(0xF030), "Música y volumen": chr(0xF001), "Sistema": chr(0xF013),
+}
+COLORES = [  # como Glyph: blanco, rojo y gris, uno por sección
+    (236, 236, 236), (240, 67, 75), (176, 176, 176),
+]
+
+
+def leer():
+    secciones, actual = [], None
+    for linea in ARCHIVO.read_text().splitlines():
+        if linea.startswith("## "):
+            actual = (linea[3:].strip(), [])
+            secciones.append(actual)
+        elif actual and linea.startswith("| `"):
+            celdas = [c.strip() for c in linea.strip("|").split("|")]
+            if len(celdas) >= 2:
+                grupos = re.findall(r"`([^`]+)`", celdas[0])   # varias teclas: `A` · `B`
+                actual[1].append((grupos, celdas[1]))
+    return secciones
+
+
+def visible(s):
+    return len(re.sub(r"\x1b\[[0-9;]*m", "", s))
+
+
+CORTO = {"Super": "\uf17a", "Shift": "⇧"}   # tecla Windows y Mayús como símbolo (más compacto)
+
+
+def chips(grupos, color):
+    r, g, b = color
+    fondo = f"\x1b[1;38;2;11;15;23;48;2;{r};{g};{b}m"
+    hechos = []
+    for teclas in grupos:
+        partes = [CORTO.get(p, p) for p in re.split(r"\s+\+\s+", teclas)]
+        hechos.append(f"{CHIP_MAS}+{N}".join(f"{fondo} {p} {N}" for p in partes))
+    return f" {TENUE}o{N} ".join(hechos)
+
+
+def bloque(nombre, filas, ancho, color):
+    r, g, b = color
+    icono = ICONOS.get(nombre, "•")
+    out = [f"\x1b[1;38;2;{r};{g};{b}m{icono}  {nombre.upper()}{N}"]
+    # columna de teclas = la más ancha de las "normales"; una fila con teclas muy
+    # largas (p. ej. dos combinaciones) solo empuja SU descripción, no la de todas
+    anchos = [visible(chips(t, color)) for t, _ in filas]
+    normales = [a for a in anchos if a <= ancho * 0.42] or [min(anchos)]
+    ancho_tecla = max(normales)
+    for teclas, que in filas:
+        c = chips(teclas, color)
+        relleno = max(1, ancho_tecla - visible(c) + 1)
+        desc = que.replace("**", "")
+        disponible = ancho - max(ancho_tecla, visible(c)) - 2
+        if len(desc) > disponible:
+            desc = desc[: max(4, disponible - 1)] + "…"
+        out.append(f"{c}{' ' * relleno}{TEXTO}{desc}{N}")
+    out.append("")
+    return out
+
+
+def dibujar():
+    cols, filas_term = shutil.get_terminal_size((120, 40))
+    secciones = leer()
+    n_col = 3 if cols >= 128 else 2 if cols >= 84 else 1
+    ancho = (cols - 4 - (n_col - 1) * 3) // n_col
+    bloques = [bloque(n, f, ancho, COLORES[i % len(COLORES)]) for i, (n, f) in enumerate(secciones) if f]
+
+    # repartir las secciones en columnas lo más parejas posible (la más larga
+    # primero a la columna más corta); dentro de cada columna, en su orden
+    cols_idx = [[] for _ in range(n_col)]
+    for i in sorted(range(len(bloques)), key=lambda i: -len(bloques[i])):
+        min(cols_idx, key=lambda c: sum(len(bloques[j]) for j in c)).append(i)
+    columnas = []
+    for c in cols_idx:
+        lineas = [l for j in sorted(c) for l in bloques[j]]
+        while lineas and lineas[-1] == "":
+            lineas.pop()
+        columnas.append(lineas)
+
+    salida = ["", f"  {TITULO}  ATAJOS DE TECLADO · GLYPH{N}  {TENUE}·  = tecla Windows (Super) · ⇧ = Mayús · Esc o Q para cerrar · ~/mi-glyph/atajos/ATAJOS.md{N}", ""]
+    alto = max(len(c) for c in columnas)
+    for i in range(alto):
+        partes = []
+        for c in columnas:
+            celda = c[i] if i < len(c) else ""
+            partes.append(celda + " " * max(0, ancho - visible(celda)))
+        salida.append("  " + "   ".join(partes).rstrip())
+    sys.stdout.write("\x1b[2J\x1b[H\x1b[?25l" + "\n".join(salida))
+    sys.stdout.flush()
+
+
+def main():
+    if "--prueba" in sys.argv:  # solo dibuja (para comprobar el diseño)
+        dibujar()
+        print(N)
+        return
+    fd = sys.stdin.fileno()
+    viejo = termios.tcgetattr(fd)
+    try:
+        tty.setcbreak(fd)
+        dibujar()
+        while True:
+            c = os.read(fd, 8)
+            if c in (b"q", b"Q", b"\x1b", b"\x03", b"\r", b"\n", b" "):
+                break
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, viejo)
+        sys.stdout.write("\x1b[?25h")
+
+
+if __name__ == "__main__":
+    main()

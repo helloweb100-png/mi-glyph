@@ -1,0 +1,25 @@
+#!/bin/bash
+# Super + F1 (sesión Glyph) → abre o cierra la hoja de atajos (ATAJOS.md de esta carpeta).
+# Ventana flotante y centrada: regla "hoja-de-atajos-glyph" en ~/mi-glyph/hypr/user.lua.
+# Copia adaptada de ~/.local/bin/atajos (el de tu sesión normal, que no se toca).
+D="$(dirname "$(readlink -f "$0")")"
+PIDF="${XDG_RUNTIME_DIR:-/tmp}/atajos-glyph.pid"
+if pid=$(cat "$PIDF" 2>/dev/null) && kill -0 "$pid" 2>/dev/null; then
+  kill "$pid"            # ya está abierta → Super+F1 otra vez la cierra
+  exit 0
+fi
+read -r ANCHO ALTO < <(hyprctl monitors -j | python3 -c '
+import json, sys
+for m in json.load(sys.stdin):
+    if m["focused"]:
+        s = m["scale"] or 1
+        print(int(m["width"] / s * 0.92), int(m["height"] / s * 0.90))
+        break
+else:
+    print(1180, 650)')
+T="$HOME/.local/bin/turbo-arranque"; [ -x "$T" ] || T=""   # sin turbo-arranque, abre kitty normal
+exec $T kitty --class atajos-glyph --title "Atajos" \
+  -o remember_window_size=no -o initial_window_width="${ANCHO:-1180}" -o initial_window_height="${ALTO:-650}" \
+  -o font_size=9.5 -o background_opacity=0.85 -o window_padding_width="12 16" \
+  -o cursor_trail=0 -o confirm_os_window_close=0 \
+  bash -c 'echo $$ > "$1"; exec python3 "$2"' _ "$PIDF" "$D/ver"

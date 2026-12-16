@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Pone ya tu fondo actual de Glyph en el login (normalmente no hace falta: Glyph lo hace solo al cambiar de fondo).
+set -eu
+D=/usr/local/share/mi-glyph-login
+W=$(python3 -c 'import json,os; print(json.load(open(os.path.expanduser("~/.local/state/rice/glyph.json")))["wall"])')
+A=$(ls "$D" 2>/dev/null | sed -n 's/^acento-//p' | head -1)
+rm -f "$D/.fuente"
+"$(dirname "$(readlink -f "$0")")/sincronizar" "$W" "${A:-00AAF3}"
+echo "Listo: el login usará $(basename "$W")."

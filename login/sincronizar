@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# mi-glyph · copia tu fondo y el color de acento para la pantalla de login. Lo llama Glyph solo cuando cambias de fondo
+# o de paleta; también se puede correr a mano: sincronizar <imagen> <color RRGGBB>
+# Escribe en /usr/local/share/mi-glyph-login (carpeta tuya, la lee el login). No necesita sudo.
+set -u
+D=/usr/local/share/mi-glyph-login
+W="${1:-}"
+A=$(printf '%s' "${2:-00AAF3}" | tr -dc '0-9A-Fa-f' | head -c 6 | tr 'a-f' 'A-F')
+[ -d "$D" ] && [ -w "$D" ] && [ -f "$W" ] && [ ${#A} -eq 6 ] || exit 0
+SRC="${W##*.}:$W[0]"
+case "${W,,}" in *.mp4|*.webm|*.mkv|*.mov) # video: el login usa un cuadro del video
+    SRC="jpg:${XDG_CACHE_HOME:-$HOME/.cache}/glyph/walls/$(basename "$W").jpg"; [ -f "${SRC#jpg:}" ] || exit 0;; esac
+SELLO="$W|$(stat -c %Y "$W")"
+if [ "$(cat "$D/.fuente" 2>/dev/null)" != "$SELLO" ]; then
+    magick "$SRC" -resize '2560x1440^' -gravity center -extent 2560x1440 -quality 88 "$D/.fondo.jpg" 2>/dev/null \
+        && chmod 644 "$D/.fondo.jpg" && mv -f "$D/.fondo.jpg" "$D/fondo.jpg" && printf '%s' "$SELLO" > "$D/.fuente"
+fi
+if [ ! -e "$D/acento-$A" ]; then
+    rm -f "$D"/acento-*
+    : > "$D/acento-$A"
+    chmod 644 "$D/acento-$A"
+fi

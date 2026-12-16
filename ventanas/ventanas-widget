@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+# mi-glyph · ventanas-widget (Super + Ctrl + W): abre un escritorio de "widgets en ventanas", como en tus capturas:
+# terminales animadas (reloj de puntos, barras de música, lámpara de lava, lluvia, btop; pipes.sh si lo instalas).
+# Otra vez Super + Ctrl + W las cierra todas; cada una también se cierra sola con Super + C (o q / Esc).
+# Si el escritorio actual tiene ventanas, se abren en uno vacío. Diseño: pantalla grande = 6, laptop = 4.
+# Forzar un diseño:  ventanas-widget grande   |   ventanas-widget chico
+import colorsys, glob, json, os, shlex, shutil, signal, subprocess, sys
+
+AQUI = os.path.dirname(os.path.realpath(__file__))
+PRE = "miglyph-w-"
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "mi-glyph-ventanas")
+MARGEN, HUECO = 14, 14  # aire con los bordes y entre ventanas (igual que Hyprland)
+
+
+def hypr(*a):
+    return subprocess.run(["hyprctl", *a], capture_output=True, text=True).stdout
+
+
+def lua(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+# 1 · si ya están abiertas, se cierran todas
+mias = [c for c in json.loads(hypr("clients", "-j") or "[]") if c.get("class", "").startswith(PRE)]
+if mias:
+    for c in mias:
+        try:
+            os.kill(c["pid"], signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            pass
+    sys.exit(0)
+
+# 2 · colores del fondo (los mismos que usan el dock y el login)
+def hexrgb(h):
+    h = h.strip().lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+acento, fg, bg, ansi = (255, 100, 92), (255, 238, 235), (24, 9, 8), {}
+f = sorted(glob.glob("/usr/local/share/mi-glyph-login/acento-*"))
+if f:
+    try:
+        acento = hexrgb(f[-1].rsplit("-", 1)[1])
+    except ValueError:
+        pass
+try:
+    for linea in open(os.path.expanduser("~/.config/demonshot/kitty.conf")):
+        k, _, v = linea.strip().partition(" ")
+        if k == "foreground":
+            fg = hexrgb(v)
+        elif k == "background":
+            bg = hexrgb(v)
+        elif k.startswith("color") and k[5:].isdigit():
+            ansi[int(k[5:])] = hexrgb(v)
+except (OSError, ValueError):
+    pass
+hx = lambda c: "#%02x%02x%02x" % c
+mezcla = lambda a, b, t: tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+tono = lambda c: colorsys.rgb_to_hls(*(x / 255 for x in c))[0]
+# el color de la terminal (1 a 6) más parecido a tu acento, para los programas que solo aceptan esos colores
+idx = min(range(1, 7), key=lambda i: min(abs(tono(ansi.get(i, (0, 0, 0))) - tono(acento)), 1 - abs(tono(ansi.get(i, (0, 0, 0))) - tono(acento))))
+NOMBRES = {1: "red", 2: "green", 3: "yellow", 4: "blue", 5: "magenta", 6: "cyan"}
+
+py = [sys.executable, os.path.join(AQUI, "widget.py")]
+shell = shutil.which("fish")
+PROGRAMAS = {  # nombre: (programa, tamaño de letra)
+    "reloj": (py + ["reloj"], 9),
+    "lluvia": (py + ["lluvia"], 9),
+    "barras": (py + ["barras"], 9),  # siempre se mueven; con música siguen el sonido (cava)
+    "lava": (py + ["lava"], 9),
+    "btop": (["btop"], 8.5),
+    "fetch": ([shell, "-C", "fastfetch"] if shell else ["bash", "-c", "fastfetch; exec bash"], 10),
+    "tubos": (["pipes.sh", "-p", "3", "-f", "40", "-r", "3000", "-R", "-c", str(idx), "-c", str(idx + 8), "-c", "7"], 9),
+}
+NECESITA = {"barras": "cava", "btop": "btop", "fetch": "fastfetch", "tubos": "pipes.sh"}
+hay = lambda n: shutil.which(NECESITA.get(n, "python3")) is not None
+
+# 3 · dónde: el monitor donde estás; si su escritorio tiene ventanas, uno vacío
+mons = json.loads(hypr("monitors", "-j"))
+m = next((x for x in mons if x.get("focused")), mons[0])
+destino = m["activeWorkspace"]["id"]
+if any(c["workspace"]["id"] == destino for c in json.loads(hypr("clients", "-j") or "[]")):
+    # escritorio nuevo (un número que no exista), en este mismo monitor
+    existentes = {w["id"] for w in json.loads(hypr("workspaces", "-j") or "[]")}
+    destino = next(i for i in range(1, 100) if i not in existentes)
+    hypr("eval", 'hl.dispatch(hl.dsp.focus({ monitor = "%s" }))' % m["name"])
+    hypr("eval", 'hl.dispatch(hl.dsp.focus({ workspace = "%d" }))' % destino)
+sc = m["scale"] or 1
+W, H = round(m["width"] / sc), round(m["height"] / sc)
+if m.get("transform", 0) % 2:
+    W, H = H, W
+izq, arr, der, aba = (m.get("reserved") or [0, 0, 0, 0])[:4]
+x0, y0 = izq + MARGEN, arr + MARGEN
+AW, AH = W - izq - der - 2 * MARGEN, H - arr - aba - 2 * MARGEN
+
+grande = AW >= 1500
+if len(sys.argv) > 1 and sys.argv[1] in ("grande", "chico"):
+    grande = sys.argv[1] == "grande"
+if grande:
+    filas = [(0.42, [("reloj", .28), ("barras", .44), ("lava", .28)]),
+             (0.58, [("lluvia", .28), ("btop", .44), ("tubos" if hay("tubos") else "fetch", .28)])]
+else:
+    filas = [(0.44, [("reloj", .42), ("barras", .58)]),
+             (0.56, [("lluvia", .45), ("lava", .55)])]
+
+# 4 · abrir cada una en su lugar (flotando, sin desenfoque, con tu transparencia de terminal)
+y = y0
+alto_util = AH - HUECO * (len(filas) - 1)
+for frac_y, celdas in filas:
+    celdas = [(n, w) for n, w in celdas if n and hay(n)]
+    if not celdas:
+        continue
+    h = round(alto_util * frac_y)
+    total = sum(w for _, w in celdas)
+    ancho_util = AW - HUECO * (len(celdas) - 1)
+    x = x0
+    for n, w in celdas:
+        ancho = round(ancho_util * w / total)
+        prog, letra = PROGRAMAS[n]
+        cmd = ["kitty", "--class", PRE + n, "--title", n, "-o", "font_size=%s" % letra, "-o", "window_padding_width=12",
+               "-o", "confirm_os_window_close=0", "-o", "cursor_trail=0"] + prog
+        reglas = '{ float = true, size = "%d %d", move = "%d %d", workspace = "%d" }' % (ancho, h, x, y, destino)
+        hypr("eval", "hl.exec_cmd(%s, %s)" % (lua(shlex.join(cmd)), reglas))
+        x += ancho + HUECO
+    y += h + HUECO
