@@ -4,6 +4,10 @@ Mi escritorio de **Hyprland**, basado en [Glyph](https://github.com/Nebelung-clo
 
 Se instala como una **sesión aparte**. Tu escritorio de siempre no se toca: en la pantalla de login eliges «Hyprland (Glyph)» o tu sesión normal.
 
+![Escritorio limpio: el dock arriba y las barras de música abajo](capturas/escritorio.png)
+
+![Ventanas-widget: reloj de puntos, barras de música, lluvia tipo Matrix y lámpara de lava](capturas/widgets.png)
+
 ## Qué trae
 
 - **Dock** arriba o a la izquierda (`Super + Alt + D`), o escondido como widget. Muestra:
